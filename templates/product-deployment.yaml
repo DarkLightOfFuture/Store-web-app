@@ -1,0 +1,49 @@
+apiVersion: apps/v1 
+kind: Deployment 
+metadata:
+  name: product-deployment
+  labels:
+    app: product
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: product
+  template:
+    metadata: 
+      labels:
+        app: product 
+    spec:
+      containers: 
+      - name: product-container
+        image: "product_service_k8s"
+        imagePullPolicy: Never
+        ports:
+        - containerPort: 3002
+          protocol: TCP
+        volumeMounts:
+        - mountPath: /app/images
+          name: images
+        env:
+        - name: "JWT_TOKEN_KEY"
+          value: {{ .Values.JWT_TOKEN_KEY | quote }}
+        - name: "PRODUCT_SERVICE_PORT"
+          value: {{ .Values.PRODUCT_SERVICE_PORT | quote }}
+        - name: "DB_NAME"
+          value: {{ .Values.DB_NAME | quote }}
+        - name: "MYSQL_USER"
+          value: {{ .Values.MYSQL_USER | quote }}
+        - name: "MYSQL_PASSWORD"  
+          value: {{ .Values.MYSQL_PASSWORD | quote }}
+        resources:
+          requests:
+            memory: "128Mi"
+            cpu: "100m"
+          limits:
+            memory: "256Mi"
+            cpu: "250m"
+      volumes:
+      - name: images
+        hostPath:
+          path: {{ .Values.IMAGES_DIR | quote }}
+          type: DirectoryOrCreate

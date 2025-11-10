@@ -1,0 +1,123 @@
+﻿# Node.js Express services
+JWT_TOKEN_KEY: cww9D9wlPjxcSJM92tLobrcj4H6KVL7Y
+USER_SERVICE_PORT: 3001
+PRODUCT_SERVICE_PORT: 3002
+
+# Database
+MYSQL_USER: root
+MYSQL_PASSWORD: 
+DB_NAME: StoreDb
+# Used for MySQL replication in master-slave setup
+REPLICATION_PASSWORD: ZAQ!2wsx
+
+# Default admin account
+ADMIN_EMAIL: default@example.com
+ADMIN_PASSWORD: ZAQ!2wsx
+
+# Directory mappings
+IMAGES_DIR: /images 
+AVATARS_DIR: /avatars 
+
+# Loki configuration
+loki:
+  deploymentMode: SingleBinary
+  auth_enabled: false
+  commonConfig:
+    replication_factor: 1
+  storage:
+    type: filesystem
+  useTestSchema: true
+  singleBinary:
+    replicas: 1
+  read:
+    replicas: 0
+  write:
+    replicas: 0
+  backend:
+    replicas: 0
+
+# Grafana settings
+grafana:
+  adminUser: admin
+  adminPassword: admin
+  service:
+    type: NodePort
+  persistence:
+    enabled: true
+    size: 1Gi
+  sidecar:
+    datasources:
+      enabled: true
+      defaultDatasourceEnabled: false
+    dashboards:
+      enabled: true
+      defaultDashboardsEnabled: false
+  datasources:
+    datasources.yaml:
+      apiVersion: 1
+      datasources:
+        - name: Prometheus
+          type: prometheus
+          url: http://prometheus-kube-prometheus-prometheus.monitoring.svc.cluster.local:9090
+          access: proxy
+          isDefault: true
+          editable: true
+
+        - name: loki
+          type: loki
+          uid: bf3iwsgvirbb4f
+          url: http://loki.loki.svc.cluster.local:3100
+          access: proxy
+          jsonData:
+            timeout: 60
+        
+        - name: mysql - master
+          type: mysql
+          uid: cf2xx3aaj83r4f
+          url: db-master.default.svc.cluster.local:3306
+          user: root
+          access: proxy
+          jsonData:
+            database: StoreDb
+            maxOpenConns: 100
+            maxIdleConns: 100
+            connMaxLifetime: 14400
+          secureJsonData:
+            password: ""
+        
+        - name: mysql - slave
+          type: mysql
+          uid: df2xx1png4268f
+          url: db-slave.default.svc.cluster.local:3306
+          user: root
+          access: proxy
+          jsonData:
+            database: StoreDb
+            maxOpenConns: 100
+            maxIdleConns: 100
+            connMaxLifetime: 14400
+          secureJsonData:
+            password: ""
+  dashboardProviders:
+    dashboardproviders.yaml:
+      apiVersion: 1
+      providers:
+        - name: 'default'
+          orgId: 1
+          folder: 'General'
+          type: file
+          disableDeletion: false
+          allowUiUpdates: true
+          editable: true
+          options:
+            path: /var/lib/grafana/dashboards/default
+  dashboards:
+    default:
+      mysql-stats:
+        file: dashboards/Mysql - stats.json
+      mysql-logs-insertion:
+        file: dashboards/Mysql - logs insertion.json
+      loki-k8s-logs:
+        file: dashboards/Loki Kubernetes Logs.json
+  initChownData:
+    enabled: false

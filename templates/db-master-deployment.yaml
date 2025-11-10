@@ -1,0 +1,58 @@
+apiVersion: apps/v1 
+kind: Deployment 
+metadata:
+  name: db-master-deployment
+  labels:
+    app: db-master
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: db-master 
+  template:
+    metadata: 
+      labels:
+        app: db-master
+    spec:
+      restartPolicy: Always
+      containers: 
+      - name: db-master-container
+        image: "mysql"
+        ports:
+        - containerPort: 3306
+          protocol: TCP
+        env:
+        - name: "MYSQL_ROOT_PASSWORD"
+          value: {{ .Values.MYSQL_PASSWORD | default "" | quote}}
+        - name: "MYSQL_ALLOW_EMPTY_PASSWORD"
+          value: {{ .Values.MYSQL_ALLOW_EMPTY_PASSWORD | default "yes" | quote }}
+        volumeMounts:
+        - name: db-config
+          mountPath: /etc/mysql/conf.d/master.cnf
+          subPath: master.cnf
+        - name: db-data
+          mountPath: /var/lib/mysql
+        resources:
+          requests:
+            memory: "1Gi"
+            cpu: "500m"
+          limits:
+            memory: "2Gi"
+            cpu: "1000m"
+        readinessProbe:
+          exec:
+            command:
+            - sh
+            - -c
+            - "mysqladmin ping -h 127.0.0.1 -u root --password=\"${MYSQL_PASSWORD}\""
+          initialDelaySeconds: 20
+          periodSeconds: 30
+          timeoutSeconds: 5
+          failureThreshold: 5
+      volumes:
+      - name: db-config
+        configMap:
+          name: db-config
+      - name: db-data
+        persistentVolumeClaim:
+          claimName: db-master-pvc

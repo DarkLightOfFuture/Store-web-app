@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: db-slave
+  labels:
+    app: db-slave
+spec:
+  type: ClusterIP
+  clusterIP: None
+  selector:
+    app: db-slave
+  ports:
+  - protocol: TCP
+    port: 3306
+    targetPort: 3306

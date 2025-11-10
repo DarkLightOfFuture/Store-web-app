@@ -1,0 +1,81 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: db-slave-deployment
+  labels:
+    app: db-slave
+spec:
+  serviceName: "db-slave"
+  replicas: 2
+  selector:
+    matchLabels:
+      app: db-slave
+  template:
+    metadata: 
+      labels:
+        app: db-slave
+    spec:
+      restartPolicy: Always
+      containers: 
+      - name: db-slave-container
+        image: "mysql"
+        ports:
+        - containerPort: 3306
+          protocol: TCP
+        env:
+        - name: "MYSQL_ROOT_PASSWORD"
+          value: {{ .Values.MYSQL_PASSWORD | default "" | quote}}
+        - name: "MYSQL_ALLOW_EMPTY_PASSWORD"
+          value: {{ .Values.MYSQL_ALLOW_EMPTY_PASSWORD | default "yes" | quote }}
+        volumeMounts:
+        - name: db-config
+          mountPath: /etc/mysql/conf.d/slave.cnf
+          subPath: slave.cnf
+        - name: db-data
+          mountPath: /var/lib/mysql
+        command: ["/bin/sh", "-c"]
+        args:
+          - |
+            # Server-id made from pod name
+            POD_INDEX=$$(hostname | sed 's/.*-//')
+            SERVER_ID=$$(( $$POD_INDEX + 10 ))
+            echo "[mysqld]" > /etc/mysql/conf.d/repl.cnf
+            echo "server-id=$$SERVER_ID" >> /etc/mysql/conf.d/repl.cnf
+            echo "read_only=1" >> /etc/mysql/conf.d/repl.cnf
+            
+            # Master-slave setup
+            docker-entrypoint.sh mysqld &
+            sleep 30
+            mysql -h db-master -uroot -p{{ .Values.MYSQL_PASSWORD }} -e "CREATE USER IF NOT EXISTS 'repl'@'%' IDENTIFIED BY '{{ .Values.REPLICATION_PASSWORD }}'; GRANT REPLICATION SLAVE ON *.* TO 'repl'@'%';" || true
+            mysql -h db-master -uroot -p{{ .Values.MYSQL_PASSWORD }} -e "CREATE USER IF NOT EXISTS '{{ .Values.MYSQL_USER }}'@'%' IDENTIFIED BY '{{ .Values.MYSQL_PASSWORD }}'; GRANT ALL PRIVILEGES ON *.* TO '{{ .Values.MYSQL_USER }}'@'%';" || true
+            mysql -u root -p{{ .Values.MYSQL_PASSWORD }} -e "STOP REPLICA; CHANGE REPLICATION SOURCE TO SOURCE_HOST='db-master', SOURCE_USER='repl', SOURCE_PASSWORD='{{ .Values.REPLICATION_PASSWORD }}', SOURCE_AUTO_POSITION=1, GET_SOURCE_PUBLIC_KEY=1; START REPLICA;" || true
+            wait
+        resources:
+          requests:
+            memory: "1Gi"
+            cpu: "500m"
+          limits:
+            memory: "2Gi"
+            cpu: "1000m"
+        readinessProbe:
+          exec:
+            command:
+            - sh
+            - -c
+            - "mysqladmin ping -h 127.0.0.1 -u root --password=\"${MYSQL_PASSWORD}\""
+          initialDelaySeconds: 20
+          periodSeconds: 30
+          timeoutSeconds: 5
+          failureThreshold: 5
+      volumes:
+      - name: db-config
+        configMap:
+          name: db-config
+  volumeClaimTemplates:
+  - metadata:
+      name: db-data
+    spec:
+      accessModes: [ "ReadWriteOnce" ]
+      resources:
+        requests:
+          storage: 10Gi

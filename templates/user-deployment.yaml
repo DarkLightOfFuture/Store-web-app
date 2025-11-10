@@ -1,0 +1,59 @@
+apiVersion: apps/v1 
+kind: Deployment 
+metadata:
+  name: user-deployment
+  labels:
+    app: user
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: user
+  template:
+    metadata: 
+      labels:
+        app: user
+    spec:
+      containers: 
+      - name: user-container
+        image: "user_service_k8s"
+        imagePullPolicy: Never
+        ports:
+        - containerPort: 3001
+          protocol: TCP
+        volumeMounts:
+        - mountPath: /app/images
+          name: images
+        - mountPath: /app/avatars
+          name: avatars
+        env:
+        - name: "JWT_TOKEN_KEY"
+          value: {{ .Values.JWT_TOKEN_KEY | quote }}
+        - name: "USER_SERVICE_PORT"
+          value: {{ .Values.USER_SERVICE_PORT | quote }}
+        - name: "ADMIN_EMAIL"
+          value: {{ .Values.ADMIN_EMAIL | quote }}
+        - name: "ADMIN_PASSWORD"
+          value: {{ .Values.ADMIN_PASSWORD | quote }}
+        - name: "DB_NAME"
+          value: {{ .Values.DB_NAME | quote }}
+        - name: "MYSQL_USER"
+          value: {{ .Values.MYSQL_USER | quote }}
+        - name: "MYSQL_PASSWORD"  
+          value: {{ .Values.MYSQL_PASSWORD | quote }}
+        resources:
+          requests:
+            memory: "128Mi"
+            cpu: "100m"
+          limits:
+            memory: "256Mi"
+            cpu: "250m"
+      volumes:
+      - name: images
+        hostPath:
+          path: {{ .Values.IMAGES_DIR | quote }}
+          type: DirectoryOrCreate
+      - name: avatars
+        hostPath:
+          path: {{ .Values.AVATARS_DIR | quote }}
+          type: DirectoryOrCreate

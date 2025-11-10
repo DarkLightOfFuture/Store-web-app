@@ -1,0 +1,1 @@
+C:\CSharp\basic\nodeJsApp extended\client\obj\Debug\client.esproj.CoreCompileInputs.cache

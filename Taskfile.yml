@@ -1,0 +1,79 @@
+version: '3'
+
+tasks:
+  "1":
+    desc: "SSL Certificate Generation"
+    cmds:
+      - |-
+        openssl req -x509 -newkey rsa:4096 -sha256 -days 365 \
+          -nodes -keyout .\client\ssl\private.key -out .\client\ssl\certificate.crt \
+          -subj "/CN=localhost" \
+          -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"
+  "2":
+    desc: "Create SSL Secret in K8s"
+    cmds:
+      - |- 
+        kubectl create secret tls tls-secret \
+          --cert=client/ssl/certificate.crt \
+          --key=client/ssl/private.key
+  docker-build:
+    cmds:
+      - docker build -t user_service_k8s -f Dockerfile.user .\backend
+      - docker build -t product_service_k8s -f Dockerfile.product .\backend
+      - docker build -t frontend_app_k8s -f Dockerfile.k8s .\client
+  helm-step:
+    cmds:
+      - kubectl apply -f templates/db-master-pvc.yaml
+      - helm install store-app-k8s .
+      - kubectl create namespace monitoring
+      - helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+      - helm repo update
+      - |-
+        helm install prometheus prometheus-community/kube-prometheus-stack \
+          --namespace monitoring \
+          --values values.yaml 
+      - helm install loki grafana/loki --namespace loki --values values.yaml
+  "3":
+    desc: "Install main app and monitoring stack"
+    cmds:
+      - task: docker-build 
+      - task: helm-step
+  ingress-minikube:
+    desc: "Install Ingress controller for Minikube distro"
+    cmds:
+      - |-
+        helm install ingress-nginx ingress-nginx/ingress-nginx \
+          --namespace ingress-nginx \
+          --create-namespace \
+          --set controller.service.type=NodePort \
+          --set controller.service.nodePorts.http=30080 \
+          --set controller.service.nodePorts.https=30443
+      - cmd: timeout 100
+        platform: windows
+      - cmd: sleep 100
+        platform: unix
+        ignore_error: true
+      - kubectl port-forward -n ingress-nginx svc/ingress-nginx-controller 80:80 443:443
+  ingress-kind:
+    desc: "Install Ingress controller for Kind distro"
+    cmds:
+      - |-
+        helm install ingress-nginx ingress-nginx/ingress-nginx \
+          --namespace ingress-nginx \
+          --create-namespace \
+          --set controller.service.type=NodePort \
+          --set controller.service.nodePorts.http=80 \
+          --set controller.service.nodePorts.https=443
+  clean:
+    desc: "Cleanup all resources"
+    cmds:
+      - helm uninstall store-app-k8s || true
+      - helm uninstall prometheus -n monitoring || true
+      - helm uninstall loki -n loki || true
+      - helm uninstall ingress-nginx -n ingress-nginx || true
+      - kubectl delete namespace monitoring || true
+      - kubectl delete namespace loki || true
+      - kubectl delete namespace ingress-nginx || true
+      - kubectl delete -f db-master-pvc.yaml || true
+      - docker rmi user_service_k8s product_service_k8s frontend_app_k8s || true
+      

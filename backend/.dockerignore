@@ -1,0 +1,9 @@
+﻿/node_modules
+/bin
+/obj
+/images
+/avatars
+.env
+Dockerfile.*
+*.njsproj.*
+appLog.js
