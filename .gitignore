@@ -4,3 +4,5 @@ node_modules/
 .vscode/
 images/
 avatars/
+templates/mysql-log-inserter.yaml
+/dashboards/

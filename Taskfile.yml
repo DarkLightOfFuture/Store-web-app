@@ -1,81 +1,39 @@
 version: '3'
 
 tasks:
-  "1":
-    desc: "SSL Certificate Generation"
-    cmds:
-      - |-
-        openssl req -x509 -newkey rsa:4096 -sha256 -days 365 \
-          -nodes -keyout .\client\ssl\private.key -out .\client\ssl\certificate.crt \
-          -subj "/CN=localhost" \
-          -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"
-  "2":
-    desc: "Create SSL Secret in K8s"
-    cmds:
-      - |- 
-        kubectl create secret tls tls-secret \
-          --cert=client/ssl/certificate.crt \
-          --key=client/ssl/private.key
   docker-build:
     cmds:
-      - docker build -t user_service_k8s -f Dockerfile.user .\backend
-      - docker build -t product_service_k8s -f Dockerfile.product .\backend
-      - docker build -t frontend_app_k8s -f Dockerfile.k8s .\client
+      - docker build -t user_service_k8s -f ./backend/Dockerfile.user ./backend
+      - docker build -t product_service_k8s -f ./backend/Dockerfile.product ./backend
+      - docker build -t frontend_app_k8s -f ./client/Dockerfile.k8s ./client
+      - minikube image load frontend_app_k8s:latest || true
+      - minikube image load user_service_k8s:latest || true
+      - minikube image load product_service_k8s:latest || true
+
   helm-step:
     cmds:
-      - kubectl apply -f templates/db-master-pvc.yaml
-      - helm install store-app-k8s .
-      - helm repo add ingress-nginx https://kubernetes.github.io/ingress-nginx
+      - kubectl create namespace production || true
+      - kubectl create namespace monitoring || true
+      - helm upgrade --install store-app-k8s . --namespace production
+
+  nfs:
+    desc: "Install NFS Server Provisioner"
+    cmds:
+      - helm repo add kvaps https://kvaps.github.io/charts
       - helm repo update
-      - kubectl create namespace monitoring
-      - helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
-      - helm repo update
-      - |-
-        helm install prometheus prometheus-community/kube-prometheus-stack \
-          --namespace monitoring \
-          --values values.yaml 
-      - helm install loki grafana/loki --namespace loki --values values.yaml
+      - helm upgrade --install nfs-provisioner kvaps/nfs-server-provisioner --set persistence.enabled=true --set persistence.storageClass=standard --set persistence.size=10Gi --set storageClass.name=nfs-rwx
+
   "3":
-    desc: "Install main app and monitoring stack"
+    desc: "Install main application, storage and monitoring stack"
     cmds:
-      - task: docker-build 
+      - task: docker-build
       - task: helm-step
-  ingress-minikube:
-    desc: "Install Ingress controller for Minikube distro"
-    cmds:
-      - |-
-        helm install ingress-nginx ingress-nginx/ingress-nginx \
-          --namespace ingress-nginx \
-          --create-namespace \
-          --set controller.service.type=NodePort \
-          --set controller.service.nodePorts.http=30080 \
-          --set controller.service.nodePorts.https=30443
-      - cmd: timeout 100
-        platform: windows
-      - cmd: sleep 100
-        platform: unix
-        ignore_error: true
-      - kubectl port-forward -n ingress-nginx svc/ingress-nginx-controller 80:80 443:443
-  ingress-kind:
-    desc: "Install Ingress controller for Kind distro"
-    cmds:
-      - |-
-        helm install ingress-nginx ingress-nginx/ingress-nginx \
-          --namespace ingress-nginx \
-          --create-namespace \
-          --set controller.service.type=NodePort \
-          --set controller.service.nodePorts.http=80 \
-          --set controller.service.nodePorts.https=443
+      - task: nfs
+
   clean:
     desc: "Cleanup all resources"
     cmds:
-      - helm uninstall store-app-k8s || true
-      - helm uninstall prometheus -n monitoring || true
-      - helm uninstall loki -n loki || true
-      - helm uninstall ingress-nginx -n ingress-nginx || true
-      - kubectl delete namespace monitoring || true
-      - kubectl delete namespace loki || true
-      - kubectl delete namespace ingress-nginx || true
-      - kubectl delete -f db-master-pvc.yaml || true
+      - helm uninstall store-app-k8s -n production --wait --timeout=60s || true
+      - kubectl delete namespace production --wait=true --timeout=120s || true
+      - helm uninstall nfs-provisioner || true
       - docker rmi user_service_k8s product_service_k8s frontend_app_k8s || true
-      

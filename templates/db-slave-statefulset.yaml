@@ -1,7 +1,7 @@
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
-  name: db-slave-deployment
+  name: db-slave-statefulset
   namespace: production
   labels:
     app: db-slave
@@ -38,18 +38,18 @@ spec:
         args:
           - |
             # Server-id made from pod name
-            POD_INDEX=$$(hostname | sed 's/.*-//')
-            SERVER_ID=$$(( $$POD_INDEX + 10 ))
+            POD_INDEX=$(hostname | sed 's/.*-//')
+            SERVER_ID=$(( POD_INDEX + 10 ))
             echo "[mysqld]" > /etc/mysql/conf.d/repl.cnf
-            echo "server-id=$$SERVER_ID" >> /etc/mysql/conf.d/repl.cnf
+            echo "server-id=$SERVER_ID" >> /etc/mysql/conf.d/repl.cnf
             echo "read_only=1" >> /etc/mysql/conf.d/repl.cnf
             
             # Master-slave setup
             docker-entrypoint.sh mysqld &
             sleep 30
-            mysql -h db-master -uroot -p{{ .Values.MYSQL_PASSWORD }} -e "CREATE USER IF NOT EXISTS 'repl'@'%' IDENTIFIED BY '{{ .Values.REPLICATION_PASSWORD }}'; GRANT REPLICATION SLAVE ON *.* TO 'repl'@'%';" || true
-            mysql -h db-master -uroot -p{{ .Values.MYSQL_PASSWORD }} -e "CREATE USER IF NOT EXISTS '{{ .Values.MYSQL_USER }}'@'%' IDENTIFIED BY '{{ .Values.MYSQL_PASSWORD }}'; GRANT ALL PRIVILEGES ON *.* TO '{{ .Values.MYSQL_USER }}'@'%';" || true
-            mysql -u root -p{{ .Values.MYSQL_PASSWORD }} -e "STOP REPLICA; CHANGE REPLICATION SOURCE TO SOURCE_HOST='db-master', SOURCE_USER='repl', SOURCE_PASSWORD='{{ .Values.REPLICATION_PASSWORD }}', SOURCE_AUTO_POSITION=1, GET_SOURCE_PUBLIC_KEY=1; START REPLICA;" || true
+            mysql -h db-master -uroot ${MYSQL_ROOT_PASSWORD:+-p$MYSQL_ROOT_PASSWORD} -e "CREATE USER IF NOT EXISTS 'repl'@'%' IDENTIFIED BY '{{ .Values.REPLICATION_PASSWORD }}'; GRANT REPLICATION SLAVE ON *.* TO 'repl'@'%';" || true
+            mysql -h db-master -uroot ${MYSQL_ROOT_PASSWORD:+-p$MYSQL_ROOT_PASSWORD} -e "CREATE USER IF NOT EXISTS '{{ .Values.MYSQL_USER }}'@'%' IDENTIFIED BY '{{ .Values.MYSQL_PASSWORD }}'; GRANT ALL PRIVILEGES ON *.* TO '{{ .Values.MYSQL_USER }}'@'%';" || true
+            mysql -u root ${MYSQL_ROOT_PASSWORD:+-p$MYSQL_ROOT_PASSWORD} -e "STOP REPLICA; CHANGE REPLICATION SOURCE TO SOURCE_HOST='db-master', SOURCE_USER='repl', SOURCE_PASSWORD='{{ .Values.REPLICATION_PASSWORD }}', SOURCE_AUTO_POSITION=1, GET_SOURCE_PUBLIC_KEY=1; START REPLICA;" || true
             wait
         resources:
           requests:
@@ -63,7 +63,7 @@ spec:
             command:
             - sh
             - -c
-            - "mysqladmin ping -h 127.0.0.1 -u root --password=\"${MYSQL_PASSWORD}\""
+            - "mysqladmin ping -h 127.0.0.1 -u root --password=\"${MYSQL_ROOT_PASSWORD}\""
           initialDelaySeconds: 20
           periodSeconds: 30
           timeoutSeconds: 5
@@ -73,10 +73,13 @@ spec:
         configMap:
           name: db-config
   volumeClaimTemplates:
-  - metadata:
-      name: db-data
-    spec:
-      accessModes: [ "ReadWriteOnce" ]
-      resources:
-        requests:
-          storage: 10Gi
+      - metadata:
+          name: db-data
+        spec:
+          accessModes:
+          - ReadWriteOnce
+          storageClassName: standard
+          resources:
+            requests:
+              storage: 5Gi
+      

@@ -9,6 +9,8 @@ avatars/
 images/
 backend/
 client/
+screenshots/
+
 .git/
 .gitignore
 .bzr/
