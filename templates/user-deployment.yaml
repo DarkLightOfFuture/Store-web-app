@@ -2,6 +2,7 @@ apiVersion: apps/v1
 kind: Deployment 
 metadata:
   name: user-deployment
+  namespace: production
   labels:
     app: user
 spec:
@@ -23,9 +24,9 @@ spec:
           protocol: TCP
         volumeMounts:
         - mountPath: /app/images
-          name: images
+          name: backend-images
         - mountPath: /app/avatars
-          name: avatars
+          name: backend-images
         env:
         - name: "JWT_TOKEN_KEY"
           value: {{ .Values.JWT_TOKEN_KEY | quote }}
@@ -49,11 +50,6 @@ spec:
             memory: "256Mi"
             cpu: "250m"
       volumes:
-      - name: images
-        hostPath:
-          path: {{ .Values.IMAGES_DIR | quote }}
-          type: DirectoryOrCreate
-      - name: avatars
-        hostPath:
-          path: {{ .Values.AVATARS_DIR | quote }}
-          type: DirectoryOrCreate
+        - name: backend-images
+          persistentVolumeClaim:
+            claimName: backend-images-pvc

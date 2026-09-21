@@ -2,6 +2,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: db-config
+  namespace: production
 data:
   master.cnf: |
     [mysqld]
@@ -14,7 +15,6 @@ data:
     super_read_only=OFF
   slave.cnf: |
     [mysqld]
-    server-id=2
     relay-log=mysql-relay-bin
     read_only=1
     super_read_only=1

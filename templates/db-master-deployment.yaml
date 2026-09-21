@@ -2,6 +2,7 @@ apiVersion: apps/v1
 kind: Deployment 
 metadata:
   name: db-master-deployment
+  namespace: production
   labels:
     app: db-master
 spec:
@@ -44,7 +45,7 @@ spec:
             command:
             - sh
             - -c
-            - "mysqladmin ping -h 127.0.0.1 -u root --password=\"${MYSQL_PASSWORD}\""
+            - "mysqladmin ping -h 127.0.0.1 -u root --password=\"${MYSQL_ROOT_PASSWORD}\""
           initialDelaySeconds: 20
           periodSeconds: 30
           timeoutSeconds: 5
